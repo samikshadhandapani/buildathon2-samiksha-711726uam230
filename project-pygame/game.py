@@ -10,98 +10,114 @@ and a game-over screen. Fill in the TODOs to turn it into YOUR game.
 
 Game states:  "start"  ->  SPACE  ->  "playing"  ->  (your rule)  ->  "game_over"  ->  SPACE  ->  "playing"
 """
-import random      # for random positions: random.randint(0, WIDTH - 40)
 
 import pygame
+import random
 
-# ---------- Setup ----------
 pygame.init()
-WIDTH, HEIGHT = 800, 600
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("My Game")          # TODO: your game's name
+screen = pygame.display.set_mode((800, 600))
+pygame.display.set_caption("Space Shooter")
 clock = pygame.time.Clock()
 font = pygame.font.SysFont(None, 36)
-big_font = pygame.font.SysFont(None, 80)
 
-# Colours (R, G, B). TODO: choose your own
-BG = (24, 26, 38)
-WHITE = (255, 255, 255)
-PLAYER_COLOR = (80, 200, 255)
-GOLD = (255, 210, 0)
-
-PLAYER_SPEED = 7
-
-
-def reset_game():
-    """Set every game variable back to its starting value (start and restart)."""
-    global player, score
-    player = pygame.Rect(WIDTH // 2 - 25, HEIGHT - 80, 50, 50)
-    score = 0
-    # TODO: reset your own variables here too (list of enemies, lives, timer...)
-    # Remember to add their names to the "global" line above.
-
-
-def draw_text(text, the_font, color, center_y):
-    """Draw text centred horizontally at height center_y."""
-    surface = the_font.render(text, True, color)
-    screen.blit(surface, surface.get_rect(center=(WIDTH // 2, center_y)))
-
-
-reset_game()
-state = "start"
+player = pygame.Rect(375, 520, 50, 40)
+bullets = []
+rocks = []
+explosions = []
+score = 0
+wave = 1
 running = True
+game_over = False
 
-# ---------- Game loop ----------
+def create_rocks():
+    for i in range(5 + wave * 2):
+        rocks.append(pygame.Rect(
+            random.randint(0, 760), random.randint(-500, -30), 35, 35))
+
+create_rocks()
+
 while running:
-    # ===== 1. EVENTS =====
+    clock.tick(60)
+
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
-            if state in ("start", "game_over"):
-                reset_game()
-                state = "playing"
-        # TEMPORARY: press Q to test the game-over screen. Remove it when you add your own rule.
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_q and state == "playing":
-            state = "game_over"
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_SPACE and not game_over:
+                bullets.append(pygame.Rect(player.centerx, player.top, 6, 15))
+            if event.key == pygame.K_r and game_over:
+                score, wave = 0, 1
+                bullets.clear()
+                rocks.clear()
+                explosions.clear()
+                player.center = (400, 540)
+                game_over = False
+                create_rocks()
 
-    # ===== 2. UPDATE =====
-    if state == "playing":
+    if not game_over:
         keys = pygame.key.get_pressed()
-        if keys[pygame.K_LEFT]:
-            player.x -= PLAYER_SPEED
-        if keys[pygame.K_RIGHT]:
-            player.x += PLAYER_SPEED
-        if keys[pygame.K_UP]:
-            player.y -= PLAYER_SPEED
-        if keys[pygame.K_DOWN]:
-            player.y += PLAYER_SPEED
-        player.clamp_ip(screen.get_rect())      # stay inside the window
+        if keys[pygame.K_LEFT] and player.left > 0:
+            player.x -= 6
+        if keys[pygame.K_RIGHT] and player.right < 800:
+            player.x += 6
+        if keys[pygame.K_UP] and player.top > 0:
+            player.y -= 6
+        if keys[pygame.K_DOWN] and player.bottom < 600:
+            player.y += 6
 
-        # TODO: move your objects (falling items, enemies, bullets...)
-        # TODO: check collisions with player.colliderect(other_rect)
-        # TODO: change the score:  score += 1
-        # TODO: your game-over rule, e.g.  if lives == 0: state = "game_over"
+        for b in bullets[:]:
+            b.y -= 9
+            if b.bottom < 0:
+                bullets.remove(b)
 
-    # ===== 3. DRAW =====
-    screen.fill(BG)
+        for r in rocks[:]:
+            r.y += 3 + wave
+            if r.colliderect(player):
+                game_over = True
+            elif r.top > 600:
+                rocks.remove(r)
 
-    if state == "start":
-        draw_text("MY GAME", big_font, GOLD, 230)              # TODO: your game's name
-        draw_text("Arrow keys to move", font, WHITE, 320)      # TODO: your instructions
-        draw_text("Press SPACE to start", font, WHITE, 370)
+        for b in bullets[:]:
+            for r in rocks[:]:
+                if b.colliderect(r):
+                    bullets.remove(b)
+                    rocks.remove(r)
+                    score += 10
+                    explosions.append([r.centerx, r.centery, 15])
+                    break
 
-    elif state == "playing":
-        pygame.draw.rect(screen, PLAYER_COLOR, player, border_radius=8)
-        # TODO: draw your objects here
-        screen.blit(font.render(f"Score: {score}", True, WHITE), (10, 10))
+        for e in explosions[:]:
+            e[2] -= 1
+            if e[2] <= 0:
+                explosions.remove(e)
 
-    else:  # game_over
-        draw_text("GAME OVER", big_font, (255, 90, 90), 230)
-        draw_text(f"Score: {score}", font, WHITE, 320)
-        draw_text("Press SPACE to play again", font, WHITE, 370)
+        if not rocks:
+            wave += 1
+            create_rocks()
+
+    screen.fill((15, 15, 40))
+
+    pygame.draw.polygon(screen, (50, 150, 255), [
+        (player.centerx, player.top),
+        (player.left, player.bottom),
+        (player.right, player.bottom)])
+
+    for b in bullets:
+        pygame.draw.rect(screen, (255, 255, 0), b)
+
+    for r in rocks:
+        pygame.draw.ellipse(screen, (255, 70, 70), r)
+
+    for e in explosions:
+        pygame.draw.circle(screen, (255, 150, 0), e[:2], e[2])
+
+    screen.blit(font.render(f"Score: {score}", True, (255,255,255)), (20,20))
+    screen.blit(font.render(f"Wave: {wave}", True, (255,255,0)), (680,20))
+
+    if game_over:
+        screen.blit(font.render("GAME OVER - Press R", True, (255,70,70)), (250,280))
 
     pygame.display.flip()
-    clock.tick(60)
 
 pygame.quit()
+
